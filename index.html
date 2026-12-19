@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Не клюёт. Симулятор рыбалки</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#191934;color:#fff4d7;font: bold 16px Arial,sans-serif;text-align:center;overflow:hidden}
+canvas,body:after{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;z-index:-2}
+body:after{content:"";z-index:-1;background:linear-gradient(#12133466,transparent 35%,transparent 69%,#100e29ed 98%)}
+nav{display:flex;justify-content:space-between;padding:3vh 4vw;align-items:center}
+button,span{font:inherit;color:inherit;border:0;border-radius:30px}
+button{cursor:pointer;background:transparent;padding:9px 16px;transition:transform .15s}
+button:hover{transform:translateY(-2px)}button:active{transform:translateY(2px)}
+nav span,#sound{background:#191633aa;padding:4px;font-size:14px}
+#sound{width:42px;height:42px;font-size:22px}
+#sound[aria-pressed=true],[aria-pressed=true],#cast{background:#ffdf91;color:#302039}
+header,footer{position:fixed;width:100%;left:0}
+header{top:12%;text-shadow:0 3px #44204955}
+h1{font:900 min(10vh,14vw) Arial;margin:0;letter-spacing:-.06em}
+small{font-size:min(1.6vh,3vw);letter-spacing:.23em}
+footer{bottom:4%;font-size:min(2.4vh,4vw)}
+#cast{padding:1.6vh 3em;box-shadow:0 4px #b96c51;margin:1.8vh 0 2.4vh}
+#msg{height:2.7em;display:flex;align-items:end;justify-content:center;padding:0 5%;text-shadow:0 1px 5px #111,0 1px 8px #111}
+aside{font: bold .88em monospace;letter-spacing:.06em}
+@media(max-height:500px){header{top:6%}nav span,#sound{font-size:11px}nav button{padding:5px}nav{padding:2%}footer{font-size:13px}}
+
+#club{background:#191633aa;font-size:14px;margin-left:auto;margin-right:8px}
+dialog{background:#25203e;color:#fff4d7;border:1px solid #ffffff36;border-radius:22px;width:min(410px,94vw);padding:20px;max-height:88dvh}
+dialog::backdrop{background:#13112899;backdrop-filter:blur(4px)}
+dialog h2{margin:8px 0 16px}
+dialog button{background:#43375b;font-size:14px;padding:10px}
+dialog button.primary{background:#ffdf91;color:#302039}
+dialog p,.row small{font:normal 14px/1.45 Arial;letter-spacing:0;color:#e3d7ef}
+.row{display:flex;align-items:center;text-align:left;justify-content:space-between;padding:13px 0;gap:8px;border-top:1px solid #ffffff1f}
+.row small{display:block;margin-top:3px}
+.row button{flex-shrink:0}
+.gold{color:#ffdc88}
+#toast{position:fixed;top:31%;left:50%;transform:translateX(-50%);background:#201933ea;border-radius:16px;padding:10px 15px;width:max-content;max-width:94%;font-size:14px;pointer-events:none}
+#cast.bite{background:#ff604c;color:white;animation:buzz .16s infinite alternate}
+@keyframes buzz{to{box-shadow:0 0 25px #ffae57}}
+@media(max-width:390px){nav button,#club{padding:9px;font-size:12px}#club{margin-right:4px}nav{padding:2vh 2vw}}
+@media(max-height:500px) and (orientation:landscape){header{top:16%}#toast{top:33%}}
+</style>
+<canvas id="lake" aria-label="Рыжий кот с удочкой на горном озере"></canvas>
+<nav><span><button id="summer" aria-pressed="true">Лето</button><button id="winter" aria-pressed="false">Зима</button></span><button id="club">Клуб · <b id="coins">0</b> ¤</button><button id="sound" aria-label="Звук воды и музыка" aria-pressed="false">♫</button></nav>
+<header><small>СИМУЛЯТОР РЫБАЛКИ</small><h1>Не клюёт.</h1></header>
+<footer><div role="status" id="msg">Кажется, поплавок дрогнул…</div><button id="cast">Подсечь</button><aside>На озере <time id="clock">00:00</time>　·　Улов 0</aside></footer>
+<div role="status" id="toast" hidden></div>
+<dialog id="panel" aria-labelledby="heading"><h2 id="heading"></h2><div id="bodyPanel"></div><button id="closePanel" style="margin-top:14px">Вернуться на озеро</button></dialog>
+<script>
+let bite=false,rodColor='#211b39'
+
+const c=lake.getContext('2d'),start=Date.now(),sin=Math.sin,f=Math.floor
+let cold=false,w,m,seed,pull=-10,count=0,ac
+function rnd(){return (seed=seed*16807%2147483647)/2147483647}
+function box(x,y,a,b,color){c.fillStyle=color;c.fillRect(f(x),f(y),f(a),f(b))}
+function oval(x,y,a,b,color){for(let j=-b;j<=b;j++){let l=f(a*Math.sqrt(1-j*j/b/b));box(x-l,y+j,2*l+1,1,color)}}
+function line(x,y,u,v,col){let n=Math.max(Math.abs(x-u),Math.abs(y-v));for(let i=0;i<=n;i++)box(x+(u-x)*i/n,y+(v-y)*i/n,1,1,col)}
+function resize(){lake.width=w=Math.ceil(innerWidth*300/innerHeight);lake.height=300;m=f(w/2)}
+onresize=resize;resize()
+function frame(){
+let t=(Date.now()-start)/1000,ice=cold,ink='#211b39',snow='#d8edff',sun=m+f(Math.min(65,w*.25))
+seed=71
+let g=c.createLinearGradient(0,0,0,300)
+;(ice?['#172653','#655caa','#f1b1cf','#accee9','#607cbb','#25305c']:['#543572','#d76a86','#ffce80','#ed8077','#724277','#302550']).forEach((a,i)=>g.addColorStop([0,.27,.46,.49,.73,1][i],a))
+box(0,0,w,300,g)
+for(let i=0;i<w/3;i++)box(rnd()*w,rnd()*99,1,1,'#fff9df88')
+oval(sun,114,27,27,'#fff6bd22');oval(sun,114,21,21,ice?snow:'#fff3ae')
+for(let i=0;i<32;i++){let x=(rnd()*(w+100)+t*.65)%(w+100)-70,y=72+rnd()*63
+for(let j=0;j<4;j++)box(x+rnd()*34,y-j*2,8+rnd()*34,2,ice?'#eed7fc45':'#ffe6ac66')}
+function pine(x,y,h,col){
+box(x-1,y-h,2,h,col)
+for(let j=2;j<h*.92;j++){let a=f(j*.22*(.63+(j%(h/5))/(h/5)*.55));box(x-a,y-h+j,2*a+1,1,ice&&j%(h/5)<1.6?'#aec4ed':col)}}
+for(let k=0;k<3;k++){
+let col=(ice?['#8d80b4','#505891','#283765']:['#c56a7b','#874576','#472f60'])[k]
+for(let x=0;x<w;x++){
+let d=x-m,h=Math.max(0,Math.min(50,Math.abs(d)*.32)+23-k*17+sin(d/23+k)*10+sin(d/9)*3+rnd()*2)
+h*=1-.69*Math.exp(-(((x-sun)/36)**2));box(x,146-h,1,h+1,col)
+if(k==2&&x%3==0&&h>2)pine(x,147-h,4+rnd()*13,col)
+}}
+for(let i=0;i<w*2;i++){
+let y=rnd()*110,x=rnd()*w
+box(x+sin(i+t)*3,147+y,2+rnd()*13,1,ice?'#fffaff25':i%2?'#ffcd962e':'#40234f33')
+if(i<125&&!ice)box(sun+(rnd()-.5)*(28+y*.55)+sin(t+i)*4,147+y,2+rnd()*10,1,'#fff09699')}
+for(let side of [-1,1])for(let i=0;i<22;i++){
+let x=m+side*(w*.32+rnd()*w*.24),h=Math.max(0,Math.abs(x-m)-w*.32)
+if(w>235)pine(x,163,10+rnd()*Math.min(h*2,100),ink)}
+if(w>235)for(let x=0;x<w;x++){let h=Math.abs(x-m)-w*.30;if(h>0)box(x,160,1,5+h*.12,ink)}
+let X=m-28,Y=201
+if(!ice){
+for(let i=0;i<5;i++){box(0,202+i*5,m-3+i*5,5,ink);box(0,202+i*5,m-3+i*5,3,'#9b5060');box(0,202+i*5,m-3+i*5,1,'#ed9165')}
+box(0,227,m+17,7,ink);for(let x=m+7;x>0;x-=51)box(x,232,7,68,ink)
+}else{oval(m+44,194,16,5,snow);oval(m+44,193,15,4,ink);oval(X,205,27,4,'#596599')}
+oval(X,204,21,3,'#24193899')
+let jump=Math.max(0,1-(t-pull)*2),a=m+44-jump*14,b=154-jump*16
+line(X+9,194,a,b,rodColor);line(a-5,b+4,a,b,rodColor);line(a,b,m+44,193-jump*24,'#fff8dfbb')
+let y=191+(bite?4*sin(t*21):0)-jump*24+(ice?0:sin(t*2))
+if(!ice)box(m+38,195,13,1,'#ffe7b0')
+box(m+43,y,3,4,'#fff');box(m+43,y-2,3,3,'#ff4536')
+let fur='#ed873c',shade='#ad4730'
+for(let j=0;j<21;j++)oval(X-j,199+sin(j*.22+t*1.6)*2,3,3,j>16?'#ffdda0':j%7<3?shade:fur)
+oval(X,192,11,11,shade);oval(X+2,191,10,11,fur)
+for(let j=0;j<3;j++)box(X-8,189+j*4,7-j,2,shade)
+for(let j=0;j<9;j++){box(X-11,166+j,j+1,1,fur);box(X+11-j,166+j,j+1,1,'#ffc06c')}
+oval(X,178,12,10,fur);box(X+11,177,1,3,ink)
+for(let j=-1;j<2;j++)box(X+j*4,169,2,5-Math.abs(j)*2,shade)
+box(X-11,184,23,4,'#e4343c');box(X-12,184,5,12,'#ba2344')
+if(ice){oval(X,170,13,8,'#da3449');box(X-14,170,28,4,'#ff5962');oval(X-2,161,4,4,snow)}
+for(let i=0;i<w*.55;i++){
+let x=rnd()*w,y=rnd()*300
+if(ice)box(x+sin(t+i)*5,(y+t*(6+i%9))%300,1+i%2,1+i%2,'#ffffffaa')
+else if(y>150&&sin(t+i)>.45)box(x+sin(t+i)*4,y+sin(t*.7+i)*3,1,1,'#fff68e')}
+clock.textContent=[f(t/60),f(t%60)].map(n=>String(n).padStart(2,'0')).join(':')
+}
+setInterval(frame,50);frame()
+function season(v){cold=v;summer.setAttribute('aria-pressed',!v);winter.setAttribute('aria-pressed',v);msg.textContent=v?'Озеро замёрзло. Шансы те же.':'Лёд ушёл. Рыба тоже.'}
+summer.onclick=()=>season(false);winter.onclick=()=>season(true)
+cast.onclick=()=>{
+pull=(Date.now()-start)/1000
+msg.textContent=[cold?'Вы поймали холод.':'Это был ветер.', 'Рыба прочитала и не ответила.', 'Червяк просит прибавку.', 'Вы потянули за леску. На том конце потянули время.', 'Кот сделал вид, что так и задумано.', 'Новый рекорд! Ноль рыб подряд.', 'Рыба будет через пять минут. Уже час как.','Получен опыт. Очень жизненный.'][count++%8]}
+sound.onclick=async()=>{
+if(!ac){ac=new AudioContext();let s=ac.createBufferSource(),l=ac.sampleRate*6,b=ac.createBuffer(1,l,ac.sampleRate),d=b.getChannelData(0),filter=ac.createBiquadFilter(),gain=ac.createGain()
+for(let i=0;i<l;i++)d[i]=(Math.random()*2-1)*(.65+.3*sin(6.283*i/l))
+filter.frequency.value=480;gain.gain.value=.12;s.buffer=b;s.loop=true;s.connect(filter).connect(gain).connect(ac.destination);s.start();await ac.resume()}
+else if(ac.state==='running')await ac.suspend();else await ac.resume()
+sound.setAttribute('aria-pressed',ac.state==='running')}
+
+const rods=[['Ветка',0,'#211b39'],['Карамельная',3,'#ff3159'],['Ледяная',6,'#7effff'],['Золотая',12,'#ffce32']]
+const badges=[
+ ['С почином','Подсечь впервые'],
+ ['Минуту жизни уже не вернуть','Провести минуту на озере'],
+ ['Смена климата','Сменить сезон'],
+ ['Клюнул!','Поверить в поклёвку'],
+ ['Деньги на ветер','Купить удочку'],
+ ['Главный хищник','Встретить босса на 10-й подсечке'],
+ ['Всё включено','Собрать все удочки']]
+let state={cash:0,owned:[0],rod:0,won:[]},timer,attempts=0,nextBite=20,endBite=0
+try{Object.assign(state,JSON.parse(localStorage.getItem('lake-v1')))}catch{}
+function save(){
+ coins.textContent=state.cash
+ rodColor=rods[state.rod][2]
+ try{localStorage.setItem('lake-v1',JSON.stringify(state))}catch{}
+}
+save()
+function notice(text){
+ clearTimeout(timer);toast.textContent=text;toast.hidden=false
+ timer=setTimeout(()=>toast.hidden=true,3200)
+}
+function award(i){
+ if(state.won.includes(i))return
+ state.won.push(i);save()
+ if(!panel.open)notice('★ '+badges[i][0])
+}
+function show(title,html){
+ heading.textContent=title;bodyPanel.innerHTML=html
+ if(!panel.open)panel.showModal()
+ panel.scrollTop=0
+}
+function menu(tab=0){
+ let html='<div>'+['Удочки','Награды','Топ'].map((name,i)=>`<button data-tab="${i}" class="${i===tab?'primary':''}">${name}</button>`).join(' ')+'</div>'
+ if(tab===0){
+ html+='<p>За каждую подсечку +1 ¤. Шанс улова у всех удочек одинаковый — 0%.</p>'
+ rods.forEach(([name,price,color],i)=>{
+ let owned=state.owned.includes(i),active=i===state.rod
+ html+=`<div class="row"><div><b style="color:${i?color:'#d2b598'}">╱</b> ${name}</div><button data-rod="${i}" class="${active?'primary':''}">${active?'В руках':owned?'Взять':'Купить · '+price+' ¤'}</button></div>`
+ })
+ html+='<p id="hint" role="status"></p>'
+ }else if(tab===1){
+ html+='<p>Открыто '+state.won.length+' из '+badges.length+'</p>'
+ badges.forEach(([name,desc],i)=>{let ok=state.won.includes(i)
+ html+=`<div class="row"><div class="${ok?'gold':''}">${ok?'★':'☆'} ${name}<small>${desc}</small></div></div>`})
+ }else{
+ html+='<p>Чемпионат озера · вымышленные соперники</p>'
+ ;['Вы','Дед с эхолотом','Кот Матрос','Щука под прикрытием','Инспектор по клёву'].forEach((name,i)=>html+=`<div class="row ${i?'':'gold'}"><div>1.　${name}</div>0 рыб</div>`)
+ html+='<p>Поздравляем! Вы делите первое место со всеми.</p>'
+ }
+ show('Клуб рыбаков · '+state.cash+' ¤',html)
+}
+club.onclick=()=>menu()
+closePanel.onclick=()=>panel.close()
+bodyPanel.onclick=e=>{
+ let d=e.target.dataset
+ if(d.tab!==undefined)return menu(+d.tab)
+ if(d.boss!==undefined){panel.close();msg.textContent='Босс ушёл. Завтра у него выходной.';return}
+ if(d.rod===undefined)return
+ let i=+d.rod,price=rods[i][1]
+ if(!state.owned.includes(i)){
+ if(state.cash<price){document.getElementById('hint').textContent='Ещё '+(price-state.cash)+' подсечек до покупки.';return}
+ state.cash-=price;state.owned.push(i);award(4)
+ if(state.owned.length===rods.length)award(6)
+ }
+ state.rod=i;save();menu()
+}
+function music(){
+ if(!ac||ac.state!=='running')return
+ ;[147,147,220,233,294,349,440,466,110].forEach((hz,i)=>{
+ let o=ac.createOscillator(),v=ac.createGain(),at=ac.currentTime+i*.22
+ o.type='triangle';o.frequency.value=hz
+ v.gain.setValueAtTime(0,at);v.gain.linearRampToValueAtTime(.17,at+.03)
+ v.gain.exponentialRampToValueAtTime(.0001,at+(i===8?1.3:.45))
+ o.connect(v).connect(ac.destination);o.start(at);o.stop(at+1.4)
+ })
+}
+function stopBite(){
+ bite=false;cast.classList.remove('bite');cast.textContent='Подсечь'
+}
+const normalCast=cast.onclick
+cast.onclick=()=>{
+ normalCast();state.cash++;attempts++;award(0)
+ if(bite){stopBite();award(3);msg.textContent='Это был пакет. Он тоже сорвался.'}
+ if(attempts===10){
+ award(5);music()
+ show('Финальный босс','<p class="gold">УНЫНИЕ · УРОВЕНЬ 99</p><h2>Возможно, сегодня не ваш день.</h2><p>Десять подсечек. Ноль рыб. Соперник предлагает вам пойти домой.</p><button class="primary" data-boss>Посидеть ещё пять минут</button>')
+ }
+ save()
+}
+for(let btn of [summer,winter])btn.addEventListener('click',()=>{if(cold)award(2)})
+setInterval(()=>{
+ let sec=(Date.now()-start)/1000
+ if(sec>=60)award(1)
+ if(bite&&sec>endBite){stopBite();msg.textContent='Показалось. Даже коту.'}
+ if(sec>=nextBite&&!panel.open&&!document.hidden){
+ bite=true;nextBite=sec+120;endBite=sec+7
+ cast.classList.add('bite');cast.textContent='ПОДСЕЧЬ!'
+ msg.textContent='КЛЮЁТ! Вот теперь точно!';music()
+ }
+},250)
+</script></html>
+
+
